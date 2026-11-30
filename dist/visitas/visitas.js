@@ -4,7 +4,7 @@
  const screen=$('screen'), frame=$('connection'), status=$('status');
  const sessionKey=EngefexEnvironment.storageKey('engefex-cloud-auth-v1');
  const dbName=EngefexEnvironment.storageKey('engefex-visitas-v1');
- const checks=Obras.visitChecks;
+ const template=()=>Obras.validateVisitChecks(catalog?.checklist||Obras.visitChecks);
  const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
  let catalog, draft, connectionStarted=false, synchronizing=false, photoBusy=false, savedVersion=0;
  let writes=Promise.resolve(), lastError='', prepared=false;
@@ -76,9 +76,9 @@
    if($('new').disabled)return;
    $('new').disabled=true;
    try{
-    const id='visit-offline-'+crypto.randomUUID();
+    const id='visit-offline-'+crypto.randomUUID(),checks=template();
     draft={key:scope()+':'+id,scope:scope(),created:Date.now(),phase:'draft',step:0,
-     record:{id,project:'',date:Obras.today(),itemPhotos:{},...Object.fromEntries(checks.flatMap(([key])=>[[key,false],[key+'Note','']]))}};
+     record:{id,project:'',date:Obras.today(),checklistSnapshot:structuredClone(checks),itemPhotos:{},...Object.fromEntries(checks.flatMap(([key])=>[[key,false],[key+'Note','']]))}};
     await saveDraft();renderCard();
    }catch(error){fail(error);if($('new'))$('new').disabled=false}
   };
@@ -89,7 +89,7 @@
  }
  function renderCard(){
   if(!available()||!draft)return;
-  const {record,step}=draft, check=checks[step-1];
+  const {record,step}=draft, checks=Obras.visitItems(record),check=checks[step-1];
   const end=step===checks.length+1;
   const field=(key,label,markup)=>'<label for="visit-'+key+'">'+label+'</label>'+markup.replace('data-field=','id="visit-'+key+'" data-field=');
   const input=(key,type='text')=>'<input data-field="'+key+'" type="'+type+'" value="'+escape(record[key])+'">';

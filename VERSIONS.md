@@ -442,3 +442,9 @@ existam migrações futuras.
 - Ícone do aplicativo usa o símbolo da marca original; cores de tema e manifesto atualizadas.
 - Identidade adaptada ao celular, com indicadores de pago, vencido e alerta mantidos por significado. Sem alterações de dados ou regras de negócio.
 
+
+## 4.18.71 — Checklist de visitas configurável (30/11/2026)
+
+- Modelo compartilhado editável: adicionar, editar, excluir e ordenar itens.
+- Cada nova visita conserva uma cópia do modelo; relatórios e rascunhos legados mantêm as 11 verificações originais.
+- Aplicativo offline atualiza o modelo quando conectado, sem alterar rascunhos existentes.

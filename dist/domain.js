@@ -62,17 +62,42 @@
   ['photos','Fotografar as pendências que precisam de retorno.','Antes de sair'],
   ['followUp','Anotar o que precisa ser resolvido, por quem e até quando.','Antes de sair']
  ];
+ function validateVisitChecks(items){
+  if(!Array.isArray(items)||items.length<1||items.length>100)throw Error('O checklist deve ter de 1 a 100 itens.');
+  const seen=new Set();
+  for(const row of items){
+   if(!Array.isArray(row)||row.length!==3)throw Error('Item de checklist inválido.');
+   const [key,label,group]=row;
+   if(typeof key!=='string'||!(visitChecks.some(([id])=>id===key)||/^customVisit[0-9a-f]{32}$/.test(key))||seen.has(key)||typeof label!=='string'||!label.trim()||label.length>1000||typeof group!=='string'||!group.trim()||group.length>100)throw Error('Item de checklist inválido ou repetido.');
+   seen.add(key);
+  }
+  return items;
+ }
+ function visitItems(report){return report?.checklistSnapshot===undefined?visitChecks:validateVisitChecks(report.checklistSnapshot)}
+ function visitTemplate(state){
+  const templates=state?.visitChecklistTemplates;
+  if(templates===undefined||(Array.isArray(templates)&&templates.length===0))return visitChecks;
+  if(!Array.isArray(templates)||templates.length!==1||templates[0]?.id!=='default')throw Error('Modelo de checklist inválido.');
+  return validateVisitChecks(templates[0].items);
+ }
+ function saveVisitTemplate(state,items){
+  validateVisitChecks(items);
+  const next=clone(state);
+  next.visitChecklistTemplates=[{id:'default',items:clone(items)}];
+  return next;
+ }
  function validateVisitReport(state,report){
   if(!state.projects.some(project=>project.id===report.project))throw Error('Selecione a obra visitada.');
   const visitDate=date(report.date);
   if(!visitDate||!Number.isFinite(+visitDate)||visitDate.getFullYear()!==Number(report.date.slice(0,4))||visitDate.getMonth()+1!==Number(report.date.slice(5,7))||visitDate.getDate()!==Number(report.date.slice(8)))throw Error('Informe uma data válida para a visita.');
   if(typeof report.visitor!=='string'||!report.visitor.trim())throw Error('Informe o responsável pela visita.');
-  for(const [key,label] of visitChecks){
+  for(const [key,label] of visitItems(report)){
    if(typeof report[key]!=='boolean'||typeof report[key+'Note']!=='string')throw Error('Verificação inválida em '+label);
    validatePhotoMetadata(report.itemPhotos?.[key]?.photos);
   }
  }
  function validateVisitReports(state){
+  visitTemplate(state);
   const reports=state.visitReports;
   if(reports===undefined)return;
   if(!Array.isArray(reports)||reports.some(report=>!report||typeof report.id!=='string'||!report.id)||new Set(reports.map(report=>report.id)).size!==reports.length)throw Error('Relatórios de visitas inválidos.');
@@ -156,7 +181,7 @@
   }if(x?.calendarEvents!==undefined){if(!Array.isArray(x.calendarEvents)||new Set(x.calendarEvents.map(e=>e.id)).size!==x.calendarEvents.length)throw Error('Agenda compartilhada inválida.');if(root.EngefexSharedCalendar)for(let e of x.calendarEvents)root.EngefexSharedCalendar.validate(x,e);}if(x?.fixedExpenses!==undefined&&root.EngefexFixedExpenses)root.EngefexFixedExpenses.validateState(x);if(x?.receivableEntries?.some(r=>r.receivableInstallments)||x?.measurements?.some(r=>r.receivableInstallments||r.retentionInstallments)||x?.receipts?.some(r=>r.installmentId))validateReceivableInstallments(x);if(x?.factoryOrders!==undefined&&root.EngefexFactoryModel)root.EngefexFactoryModel.validateState(x,options);if(x?.laborContracts!==undefined||x?.costs?.some(c=>c.laborContract||c.laborMeasurement)){if(x.laborContracts!==undefined&&!Array.isArray(x.laborContracts))throw Error('Contratos de mão de obra inválidos.');if(root.EngefexLaborContracts)root.EngefexLaborContracts.validateState(x);}if(x?.receivableEntries!==undefined||x?.receipts?.some(r=>r.receivableId||r.receiptType==='Avulso'))validateManualReceivables(x);if(x?.measurements?.some(m=>m.retentionRate!==undefined)||x?.receipts?.some(r=>r.receiptType==='Retenção'))validateMeasurementFinances(x);if(x?.suppliers!==undefined){if(!Array.isArray(x.suppliers)||new Set(x.suppliers.map(r=>r.id)).size!==x.suppliers.length)throw Error('Cadastro de fornecedores inválido.');if(root.EngefexSuppliers)for(let r of x.suppliers)root.EngefexSuppliers.validate(x,r);}if(x?.measurementForecastLinks!==undefined){if(!Array.isArray(x.measurementForecastLinks))throw Error('Vínculos de previsão inválidos.');if(root.EngefexMeasurementForecast)root.EngefexMeasurementForecast.validate(x,x.measurementForecastLinks);}if(x?.purchases!==undefined){if(!Array.isArray(x.purchases))throw Error('Compras inválidas no backup.');let ids=x.purchases.map(p=>p.id);if(ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length)throw Error('Compras com IDs inválidos.');if(root.EngefexPurchases)for(let p of x.purchases)root.EngefexPurchases.validate(x,p);}if(!x||x.version!==1)throw Error('Formato de backup incompatível.');for(let k of ['projects','stages','activities','issues','checklists','tasks','materials','stockMoves','costs','quotes','measurements','receipts','diary','teams','history','facts','documents'])if(!Array.isArray(x[k]))throw Error('Backup incompleto: '+k);if(x.dataModel===2){for(let k of ['budgetStages','budgetItems'])if(!Array.isArray(x[k]))throw Error('Backup financeiro incompleto: '+k);for(let r of [...x.costs,...x.quotes])if(r.stage&&!x.budgetStages.some(st=>st.id===r.stage&&st.project===r.project))throw Error('Etapa financeira ausente.');for(let m of x.measurements)if(!x.budgetItems.some(a=>a.id===m.activity&&a.project===m.project))throw Error('Item de medição ausente no orçamento.');for(let [kind,parentKind] of [['budgetStages',null],['budgetItems','budgetStages']]){let ids=x[kind].map(r=>r.id);if(ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length)throw Error('IDs financeiros inválidos.');for(let r of x[kind])if(!x.projects.some(p=>p.id===r.project)||parentKind&&!x[parentKind].some(st=>st.id===r.stage&&st.project===r.project))throw Error('Vínculo financeiro inválido.')}}for(let k of ['projects','stages','activities','issues','checklists','tasks','materials','stockMoves','costs','quotes','measurements','receipts','diary','teams']){let ids=x[k].map(r=>r.id);if(ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length)throw Error('IDs inválidos ou duplicados em '+k)}for(let k of ['stages','activities','costs','quotes','materials','stockMoves','measurements','receipts','diary','teams','tasks','checklists'])for(let r of x[k]){if(r.project!=='Geral'&&!x.projects.some(p=>p.id===r.project))throw Error('Obra ausente em '+k);if(k==='diary')validatePhotoMetadata(r.photos)}return true}
  function removeRecord(state,kind,id){return root.EngefexManager.remove(state,kind,id)}
  function onlineValid(x){if(x?._accessFiltered===true&&root.EngefexAccess?.context?.restricted){if(x.version!==1||x.dataModel!==2)throw Error('Base autorizada inválida.');for(let key of ['projects','stages','activities','costs','quotes','measurements','receipts','diary','teams','history','facts','documents','issues','tasks','checklists','materials','stockMoves','budgetStages','budgetItems'])if(!Array.isArray(x[key]))throw Error('Base autorizada incompleta: '+key);validateVisitReports(x);return true}return backupValid(x,{allowFactoryQuantityIssues:true})}
- const api={visitChecks,approvedAmendmentsAmount,contractValue,onlineValid,scheduleHealth,scheduleFace,receivableTotals,receivablePlan,validateReceivableInstallments,setReceivableInstallments,budgetTree,stageDistribution,generalLaborCost,validateManualReceivables,validateReceivableEntry,receivableRows,measurementGroups,measurementTerms,validateMeasurementFinances,costTotal,costBalance,registerCostPayment,planningProjectSummary,planningCode,planningStage,planningStageIds,planningSummary,planningTree,financialStages,financialItems,validateBudgetItem,CATEGORIES,clone,sum,num,today,date,addDays,addMonths,diff,select,pct,dependencies,status,cost,ownCost,measured,stageProgress,referenceProgress,stats,stock,validateActivity,validateRecord,measurementValue,saveRecord,removeRecord,backupValid};
+ const api={visitChecks,visitItems,visitTemplate,saveVisitTemplate,validateVisitChecks,approvedAmendmentsAmount,contractValue,onlineValid,scheduleHealth,scheduleFace,receivableTotals,receivablePlan,validateReceivableInstallments,setReceivableInstallments,budgetTree,stageDistribution,generalLaborCost,validateManualReceivables,validateReceivableEntry,receivableRows,measurementGroups,measurementTerms,validateMeasurementFinances,costTotal,costBalance,registerCostPayment,planningProjectSummary,planningCode,planningStage,planningStageIds,planningSummary,planningTree,financialStages,financialItems,validateBudgetItem,CATEGORIES,clone,sum,num,today,date,addDays,addMonths,diff,select,pct,dependencies,status,cost,ownCost,measured,stageProgress,referenceProgress,stats,stock,validateActivity,validateRecord,measurementValue,saveRecord,removeRecord,backupValid};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Obras=api;
 })(typeof window==='undefined'?globalThis:window);
 

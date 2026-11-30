@@ -1,0 +1,23 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+require('../dist/domain.js');
+const D=global.Obras;
+test('modelo editável conserva originais e não altera relatórios anteriores',()=>{
+ const base={projects:[{id:'p'}],visitReports:[{id:'old'}],costs:[{id:'c'}]};
+ const items=D.clone(D.visitChecks);const before=JSON.stringify(base);
+ items[1][1]='Texto editado';items.splice(0,1);items.reverse();
+ items.push(['customVisit'+'a'.repeat(32),'Novo item','Grupo']);
+ const next=D.saveVisitTemplate(base,items);
+ assert.equal(JSON.stringify(base),before);
+ assert.deepEqual(next.visitReports,base.visitReports);assert.deepEqual(next.costs,base.costs);
+ assert.equal(D.visitItems(base.visitReports[0]).length,11);
+ assert.notEqual(D.visitItems(base.visitReports[0])[1][1],'Texto editado');
+ const snapshot=D.clone(D.visitTemplate(next));
+ const report={id:'new',project:'p',date:'2026-11-30',visitor:'Engenheiro',checklistSnapshot:snapshot,...Object.fromEntries(snapshot.flatMap(([key])=>[[key,false],[key+'Note','']]))};
+ assert.doesNotThrow(()=>D.validateRecord(next,'visitReports',report));
+ const changed=D.saveVisitTemplate(next,[items[0]]);
+ assert.equal(D.visitItems(report).length,items.length);
+ assert.equal(D.visitTemplate(changed).length,1);
+ assert.throws(()=>D.saveVisitTemplate(base,[]));
+ assert.throws(()=>D.saveVisitTemplate(base,[items[0],items[0]]));
+ assert.throws(()=>D.saveVisitTemplate(base,[['__proto__','Teste','Grupo']]));
+});
