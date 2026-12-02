@@ -28,3 +28,6 @@ test('histórico carrega dez resumos por página e busca no acervo inteiro sem a
  assert.equal(found.reports[0].id,'r1');
  assert.equal((await f.bridge.getReport('r1')).data.activities,'Serviço raro');
 });
+
+
+test('editar somente o texto mantém fotos existentes sem baixá-las novamente',async()=>{let f=fixture(),w=await f.bridge.save({kind:'work',data:work}),p=await f.bridge.upload({});let data={...report(w.id),photos:[{id:p.id,width:800,height:600,caption:'Vista geral'}]},r=await f.bridge.save({kind:'report',data});f.stored.clear();const saved=await f.bridge.save({kind:'report',id:r.id,revision:r.revision,data:{...data,activities:'Editado'}});assert.equal(saved.data.photos[0].id,p.id);assert.equal(f.state.diary[0].photos[0].name,'foto.jpg');assert.equal(f.state.diary.length,1)});
