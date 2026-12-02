@@ -261,3 +261,22 @@ test('exclusão completa fica visível inclusive em Todas as obras, sem permitir
 test('Projetos abre por obra com cinco categorias sem interferir em Documentos',()=>{let h=harness({version:1,projects:[{id:'p',name:'Obra Alfa'}]});h.route('engineeringprojects');assert.match(h.el('#main').innerHTML,/Selecione uma obra/);assert.match(h.el('#nav').innerHTML,/href="#engineeringprojects-executivos"/);h.el('#project').onchange({target:{value:'p'}});let html=h.el('#main').innerHTML;for(const text of ['Executivos','Telhas','Chapas','Quantitativos','Referências e outros','Nova revisão'])assert.ok((h.el('#nav').innerHTML+html).includes(text));h.route('engineeringprojects-chapas');assert.match(h.el('#main').innerHTML,/Projetos — Chapas/);assert.doesNotMatch(h.el('#main').innerHTML,/ep-tabs/);h.route('documents');assert.match(h.el('#main').innerHTML,/Documentos e diagnóstico/)});
 
 test('Projetos herda permissões de Documentos sem ampliação de acesso',()=>{let h=harness(null,{access:{is_admin:false,permissions:{modules:{works:'view'},views:{documents:'view'}}}});assert.equal(h.context.EngefexAccess.canRead('engineeringprojects'),true);assert.equal(h.context.EngefexAccess.canWrite('engineeringprojects'),false);h.context.EngefexAccess.setContext({is_admin:false,permissions:{modules:{works:'edit'},views:{documents:'none'}}});assert.equal(h.context.EngefexAccess.canRead('engineeringprojects'),false)});
+
+
+test('diário mantém o formulário durante salvamento e não perde relatório ao pedir outra tela',async()=>{
+ let bridge,finish,scheduled=[];
+ const h=harness({version:1,projects:[{id:'p',name:'Obra'}]}, {cloud:{boot:b=>bridge=b,requireWrite(){},send:()=>new Promise(r=>finish=r)}});
+ h.context.crypto=require('node:crypto').webcrypto;h.context.history={replaceState(_a,_b,hash){h.context.location.hash=hash}};
+ h.context.setTimeout=(fn,delay)=>{if(delay===0)scheduled.push(fn);return 1};
+ h.route('diary');const before=h.el('#main').innerHTML;
+ const record={kind:'report',data:{workId:'p',date:'2026-12-02',number:'001',morning:'Sol',afternoon:'Sol',crew:[],activities:'Teste',equipment:[],other:'',observations:'',photos:[],author:'',engineer:'',inspector:''}};
+ h.context.EngefexDiaryBridge.setDirty(true);
+ const pending=h.context.EngefexDiaryBridge.save(record);
+ assert.equal(!!bridge.isDirty(),true);assert.equal(typeof finish,'function');
+ h.route('budget');assert.equal(h.context.location.hash,'#diary');assert.equal(h.el('#main').innerHTML,before);
+ finish(true);const saved=await pending;assert.equal(saved.data.number,'001');assert.equal(!!bridge.isDirty(),false);
+ for(const fn of scheduled.splice(0))fn();assert.equal(h.context.location.hash,'#budget');h.route('budget');
+ assert.equal(JSON.parse(h.local.get('engefex-gerenciamento-v2')).diary.length,1);
+ h.route('diary');const second=h.context.EngefexDiaryBridge.save({...record,id:saved.id,revision:saved.revision,data:{...record.data,activities:'Edição'}});
+ h.route('timeline');finish(false);await assert.rejects(second,/não confirmada/);assert.equal(h.context.location.hash,'#diary');assert.equal(!!bridge.isDirty(),true);assert.match(h.el('#main').innerHTML,/diary-module/);assert.equal(scheduled.length,0);
+});

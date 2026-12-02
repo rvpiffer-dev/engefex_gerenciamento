@@ -1,3 +1,9 @@
+## v4.18.72 — Salvamento seguro do diário (02/12/2026)
+
+- O formulário permanece aberto durante o salvamento; a navegação solicitada pelo menu é concluída somente após confirmação, sem abandonar o relatório em caso de erro.
+- Fotografias existentes com metadados completos não são baixadas novamente. Anexos do diário são enviados em grupos de até três; demais módulos mantêm o fluxo anterior.
+- Leitura e gravação de anexos locais apresentam erro explícito se bloqueadas ou sem resposta; não alteram dados existentes nem o banco remoto.
+
 ## v4.18.70 — Notificações mais recentes no topo (26/11/2026)
 
 - O sininho ordena todos os tipos de aviso pela data da notificação. Lembretes usam a data de ativação, preservada ao reabrir o histórico.

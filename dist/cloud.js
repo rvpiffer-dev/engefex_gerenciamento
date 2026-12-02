@@ -466,12 +466,14 @@
   if(root.EngefexAccess&&!root.EngefexAccess.canWrite(root.EngefexAccess.currentView())&&!(next&&root.EngefexAccess.personalOnly(confirmedState,next,session?.user)))throw Error('Seu usuário não tem permissão para editar esta tela.');
   if(next)stashDraft(next);
  }
- function send(next){
+ function send(next,options={}){
   requireWrite(next);
-  pending=true;unsavedPayload=structuredClone(next);updateRecoveryUI();paintStatus('Enviando alterações ao Supabase…');
+  const snapshot=structuredClone(next);
+  pending=true;unsavedPayload=snapshot;
   return (async()=>{
-   await uploadFiles(next);
-   const out=await writeState(next);
+   updateRecoveryUI();paintStatus('Enviando alterações ao Supabase…');
+   await uploadFiles(snapshot,undefined,options?.uploadConcurrency===3?3:1);
+   const out=await writeState(snapshot);
    revision=Number(out.revision);
    pending=false;failed='';clearDraft();
    paintStatus('Salvo no Supabase · revisão '+revision+' · '+new Date().toLocaleTimeString('pt-BR'));
@@ -563,17 +565,28 @@
   if(!/^[A-Za-z0-9_-]+$/.test(id))throw Error('Identificador de anexo inválido: '+id);
   return '/storage/v1/object/engefex-files/'+encodeURIComponent(workspace)+'/'+encodeURIComponent(id);
  }
- async function uploadFiles(snapshot,checkSession){
-  const ids=root.LocalFiles.refs(snapshot);
-  for(const id of ids){
-   if(knownFiles.has(id))continue;
+ async function uploadFiles(snapshot,checkSession,concurrency=1){
+  const ids=[...new Set(root.LocalFiles.refs(snapshot))].filter(id=>!knownFiles.has(id));
+  let completed=0;
+  async function upload(id){
+   if(knownFiles.has(id))return;
    const [file]=await originalLoad([id]);
    checkSession?.();
    try{await raw(storagePath(id),{method:'POST',body:decodeDataURL(file),headers:{'Content-Type':file.type||'application/octet-stream','x-upsert':'false'}})}
    catch(e){if(e.status!==409)throw Error('Anexo '+id+': '+e.message)}
    checkSession?.();
    knownFiles.add(id);
+   if(concurrency>1)paintStatus('Enviando anexos ao Supabase · '+(++completed)+'/'+ids.length);
   }
+  if(concurrency===1){for(const id of ids)await upload(id);return}
+  if(ids.length)paintStatus('Enviando anexos ao Supabase · 0/'+ids.length);
+  for(let offset=0;offset<ids.length;offset+=concurrency){
+   // Não libera a gravação enquanto ainda houver envios em andamento.
+   const results=await Promise.allSettled(ids.slice(offset,offset+concurrency).map(upload));
+   const failure=results.find(result=>result.status==='rejected');
+   if(failure)throw failure.reason;
+  }
+  paintStatus('Confirmando relatório no Supabase…');
  }
  function patchFileLoading(){
   if(!root.LocalFiles||originalLoad)return;
