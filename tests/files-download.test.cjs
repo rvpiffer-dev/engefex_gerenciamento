@@ -13,3 +13,14 @@ test('check Fotografar pendências convive com fotos anexadas de uma visita offl
  assert.deepEqual(Array.from(f.refs(state)),['foto']);
  assert.equal(f.catalog(state)[0].id,'foto');
 });
+
+
+test('IndexedDB bloqueado rejeita a operação e permite tentar novamente sem apagar anexos',async()=>{
+ let requests=[],timers=new Map(),n=0;
+ let w={indexedDB:{open(){let req={};requests.push(req);return req}},setTimeout(fn){timers.set(++n,fn);return n},clearTimeout(id){timers.delete(id)}};w.window=w;
+ vm.createContext(w);vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/files.js'),'utf8'),w);
+ const first=w.LocalFiles.load(['foto']);requests[0].onblocked();await assert.rejects(first,/bloqueados/);
+ const second=w.LocalFiles.load(['foto']);assert.equal(requests.length,2);
+ const timer=[...timers.values()][0];timer();await assert.rejects(second,/30 segundos/);
+ let closed=false;requests[0].result={close(){closed=true}};requests[0].onsuccess();assert.equal(closed,true);
+});
